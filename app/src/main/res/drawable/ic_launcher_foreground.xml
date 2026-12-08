@@ -1,0 +1,15 @@
+<!-- Un balai penché et trois étincelles. Zone de 108dp dont seuls les 72dp du centre sont toujours visibles. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Manche (un trait épais aux bouts arrondis) -->
+    <path android:pathData="M70,32 L52,58" android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="5" android:strokeLineCap="round"/>
+    <!-- Brosse (un trapèze qui s'élargit vers le bas) -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M44,54 L58,64 L50,80 L30,70 Z"/>
+    <!-- Étincelles (petits losanges) -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M38,34 L41,40 L47,43 L41,46 L38,52 L35,46 L29,43 L35,40 Z"/>
+    <path android:fillColor="#CCFFFFFF" android:pathData="M72,58 L74,62 L78,64 L74,66 L72,70 L70,66 L66,64 L70,62 Z"/>
+    <path android:fillColor="#99FFFFFF" android:pathData="M54,30 L55.500,33 L58.500,34.500 L55.500,36 L54,39 L52.500,36 L49.500,34.500 L52.500,33 Z"/>
+</vector>

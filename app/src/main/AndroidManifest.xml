@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- « Accès à tous les fichiers » : sans lui, impossible de mesurer les dossiers ni de trouver
+         les doublons. L'utilisateur l'accorde lui-même dans les réglages (bouton de l'écran d'accueil). -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+    <!-- « Accès aux données d'utilisation » : donne la taille de chaque appli et sa dernière ouverture -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+    <!-- Permet d'ouvrir la fenêtre « Désinstaller cette appli ? » d'Android -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- Uniquement pour vérifier s'il existe une nouvelle version sur GitHub -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Depuis Android 11, une appli ne « voit » plus les autres applis sans le déclarer.
+         Ici on demande seulement celles qui ont une icône dans le lanceur. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:theme="@style/Theme.CoupDeBalai">
+
+        <!-- Écran d'accueil : jauge de stockage + suggestions de nettoyage -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity android:name=".FilesActivity" android:exported="false" />
+        <activity android:name=".SwipeActivity" android:exported="false" />
+        <activity android:name=".ExplorerActivity" android:exported="false" />
+        <activity android:name=".AppsActivity" android:exported="false" />
+        <activity android:name=".TrashActivity" android:exported="false" />
+
+        <!-- FileProvider : prête temporairement un fichier à une autre appli (galerie, lecteur vidéo…)
+             pour l'ouvrir en aperçu avant de décider de le supprimer -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+</manifest>

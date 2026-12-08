@@ -1,0 +1,76 @@
+# Compile l'APK (installation directe) et l'AAB (pour Google Play) sur les serveurs GitHub
+# à chaque push, puis les publie dans "Releases".
+# Si le secret PLAY_SERVICE_ACCOUNT_JSON existe, l'AAB est AUSSI envoyé tout seul sur Google Play
+# (canal de test fermé par défaut), avec les notes de version de play-store/whatsnew/.
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"   # minimum demandé par le plugin Android 8.9
+
+      # assembleRelease = APK à installer à la main ; bundleRelease = AAB, seul format accepté par Google Play
+      - name: Compiler l'APK et l'AAB
+        run: gradle assembleRelease bundleRelease
+
+      - name: Lire le numéro de version
+        id: version
+        run: echo "name=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+
+      - name: Renommer les fichiers
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "CoupDeBalai-v${{ steps.version.outputs.name }}.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "CoupDeBalai-v${{ steps.version.outputs.name }}-GooglePlay.aab"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CoupDeBalai
+          path: |
+            CoupDeBalai-*.apk
+            CoupDeBalai-*.aab
+
+      - name: Publier la release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.name }}
+          name: Coup de balai v${{ steps.version.outputs.name }}
+          files: |
+            CoupDeBalai-*.apk
+            CoupDeBalai-*.aab
+          make_latest: true
+
+      # ---------- Envoi automatique sur Google Play ----------
+      # Il faut un "compte de service" Google autorisé dans la Play Console : sa clé JSON est
+      # rangée dans les secrets du dépôt (Settings → Secrets and variables → Actions).
+      # Sans ce secret, cette étape est simplement sautée.
+      - name: Envoyer sur Google Play
+        if: env.PLAY_JSON != ''
+        env:
+          PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.svaug.coupdebalai
+          releaseFiles: CoupDeBalai-*-GooglePlay.aab
+          # "alpha" = test fermé ; mettre "production" (variable PLAY_TRACK du dépôt) une fois l'accès obtenu
+          track: ${{ vars.PLAY_TRACK || 'alpha' }}
+          status: completed
+          whatsNewDirectory: play-store/whatsnew

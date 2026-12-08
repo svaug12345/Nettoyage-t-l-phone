@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dossiers que le FileProvider a le droit de partager : tout le stockage interne -->
+<paths>
+    <external-path name="stockage" path="." />
+</paths>

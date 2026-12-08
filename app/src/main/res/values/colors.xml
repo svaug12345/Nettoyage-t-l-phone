@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Couleurs de la charte SV (thème sombre) -->
+<resources>
+    <color name="bg">#FF0E1A1C</color>          <!-- fond -->
+    <color name="surface">#FF152427</color>     <!-- cartes -->
+    <color name="track">#FF26393C</color>       <!-- filets, fond des barres -->
+    <color name="text">#FFE6F1F1</color>
+    <color name="muted">#FF9DB3B5</color>
+    <color name="accent">#FF3CC2B8</color>      <!-- teal (marque) -->
+    <color name="onAccent">#FF062022</color>
+    <color name="tealSoft">#FF1C4245</color>    <!-- sélection, badges -->
+    <color name="tealIcon">#FF0F7C7B</color>    <!-- fond de l'icône d'appli -->
+    <color name="danger">#FFE8716A</color>      <!-- supprimer, stockage presque plein -->
+    <color name="dangerSoft">#FF4A2625</color>
+    <color name="ok">#FF6BD49A</color>          <!-- garder -->
+    <!-- Une couleur par type de fichier (barre de répartition de l'accueil) -->
+    <color name="kImage">#FF3CC2B8</color>
+    <color name="kVideo">#FFE8A64A</color>
+    <color name="kAudio">#FFB58CF0</color>
+    <color name="kDoc">#FF6FA8F5</color>
+    <color name="kApk">#FF6BD49A</color>
+    <color name="kOther">#FF7E9497</color>
+    <color name="kSystem">#FF3D5357</color>
+    <color name="kTrash">#FFE8716A</color>
+</resources>
