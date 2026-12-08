@@ -23,6 +23,8 @@ Kotlin natif, écrans construits en code (pas de XML de mise en page), même org
 | `Ui.kt` | Outils d'affichage communs, vignettes, panneau « après suppression » |
 | `MainActivity.kt` | Accueil (jauge, suggestions, outils) |
 | `FilesActivity.kt` | Liste / grille d'une catégorie |
+| `DupsActivity.kt` | Doublons : une copie gardée par groupe |
+| `Updates.kt` | Recherche, téléchargement et installation des mises à jour |
 | `SwipeActivity.kt` | Tri express |
 | `ExplorerActivity.kt` | Explorateur par poids |
 | `AppsActivity.kt` | Applications |

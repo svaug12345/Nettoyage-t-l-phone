@@ -2,4 +2,6 @@
 <!-- Dossiers que le FileProvider a le droit de partager : tout le stockage interne -->
 <paths>
     <external-path name="stockage" path="." />
+    <!-- Dossier temporaire où l'on télécharge l'APK de mise à jour -->
+    <cache-path name="maj" path="updates/" />
 </paths>

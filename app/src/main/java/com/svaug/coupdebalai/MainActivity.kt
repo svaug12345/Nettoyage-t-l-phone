@@ -1,8 +1,10 @@
 package com.svaug.coupdebalai
 
+import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -16,13 +18,12 @@ import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * Écran d'accueil. Du haut vers le bas, dans l'ordre où on en a besoin :
@@ -32,14 +33,28 @@ import java.net.URL
  */
 class MainActivity : AppCompatActivity() {
     private lateinit var content: LinearLayout
-    private var progress: TextView? = null
+    private var progress: TextView? = null      // « Étape 1 sur 2 · Analyse des fichiers »
+    private var detail: TextView? = null        // « 12 345 fichiers · DCIM » ou « 42 % »
+    private var scanBar: ProgressBar? = null
+    private var sweep: ObjectAnimator? = null   // le balai qui se balance pendant l'analyse
     private var gaugeShown = -1f   // dernière valeur affichée par la jauge (pour animer depuis là)
 
     // Pendant l'analyse, on rafraîchit le compteur de fichiers 4 fois par seconde
     private val tick = object : Runnable {
         override fun run() {
             if (Scanner.scanning) {
-                progress?.text = "${Scanner.phase}… ${"%,d".format(Scanner.counted).replace(',', ' ')} fichiers"
+                val f = Scanner.fraction
+                progress?.text = Scanner.phase
+                if (f >= 0f) {
+                    // Étape doublons : on connaît le total, donc vraie barre + pourcentage
+                    detail?.text = "${(f * 100).toInt()} % · comparaison du contenu des fichiers"
+                    scanBar?.isIndeterminate = false
+                    scanBar?.progress = (f * 1000).toInt()
+                } else {
+                    // Étape analyse : durée inconnue, la barre « va et vient » et on montre le dossier en cours
+                    detail?.text = "${"%,d".format(Scanner.counted).replace(',', ' ')} fichiers · ${Scanner.current}"
+                    scanBar?.isIndeterminate = true
+                }
                 Bg.main.postDelayed(this, 250)
             }
         }
@@ -54,6 +69,8 @@ class MainActivity : AppCompatActivity() {
             setPadding(Ui.dp(context, 16), Ui.dp(context, 4), Ui.dp(context, 16), Ui.dp(context, 32))
         }
         s.add(ScrollView(this).apply { addView(content) }, 1f)
+        // Au lancement : y a-t-il une version plus récente ? Si oui, une carte apparaît en haut de l'accueil
+        Updates.checkOnce { if (!Scanner.scanning) render() }
     }
 
     /** onResume est appelé à chaque retour sur cet écran : c'est là qu'on remet tout à jour. */
@@ -79,6 +96,10 @@ class MainActivity : AppCompatActivity() {
     private fun render() {
         content.removeAllViews()
         progress = null
+        detail = null
+        scanBar = null
+        sweep?.cancel()
+        sweep = null
         Bg.main.removeCallbacks(tick)
         val access = Scanner.hasAccess()
         val trash = if (access) Trash.totalSize() else 0L
@@ -88,13 +109,26 @@ class MainActivity : AppCompatActivity() {
         if (!access) { content.addView(accessCard(), gap(12)); return }
 
         if (Scanner.scanning) {
-            val card = Ui.card(this, vertical = false).apply { gravity = Gravity.CENTER_VERTICAL }
-            card.addView(android.widget.ProgressBar(this), LinearLayout.LayoutParams(Ui.dp(this, 28), Ui.dp(this, 28)))
-            progress = Ui.text(this, "Analyse en cours…", 15, R.color.text).apply { setPadding(Ui.dp(context, 14), 0, 0, 0) }
-            card.addView(progress)
-            content.addView(card, gap(12))
+            content.addView(scanCard(), gap(12))
             Bg.main.post(tick)
             return
+        }
+
+        // Une version plus récente attend sur GitHub : on le signale tout en haut
+        Updates.available?.let { r ->
+            val card = Ui.card(this, vertical = false).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                background = Ui.round(context, R.color.tealSoft)
+            }
+            card.addView(Ui.badge(this, "⬇️"))
+            card.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(Ui.dp(context, 12), 0, 0, 0)
+                addView(Ui.text(context, "Version ${r.version} disponible", 16, R.color.text, bold = true))
+                addView(Ui.text(context, "Touchez pour l'installer (vous avez la ${BuildConfig.VERSION_NAME})", 13, R.color.muted))
+            }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+            Ui.clickable(card) { Updates.install(this, r) }
+            content.addView(card, gap(12))
         }
 
         // Corbeille pleine = place déjà « gagnée » mais pas encore libérée : on le rappelle en premier
@@ -131,7 +165,10 @@ class MainActivity : AppCompatActivity() {
             }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
             card.addView(Ui.text(this, Ui.size(this, sum.second), 16, R.color.accent, bold = true))
             card.addView(Ui.text(this, "  ›", 20, R.color.muted))
-            Ui.clickable(card) { startActivity(Intent(this, FilesActivity::class.java).putExtra("cat", cat.id)) }
+            Ui.clickable(card) {
+                if (cat.id == Categories.DUPS) startActivity(Intent(this, DupsActivity::class.java))
+                else startActivity(Intent(this, FilesActivity::class.java).putExtra("cat", cat.id))
+            }
             content.addView(card, gap(8))
         }
 
@@ -149,6 +186,39 @@ class MainActivity : AppCompatActivity() {
             Scanner.stale = true
             refresh()
         }.apply { gravity = Gravity.CENTER }, gap(12))
+    }
+
+    /** Carte affichée pendant l'analyse : balai animé, étape en cours, barre de progression. */
+    private fun scanCard(): View {
+        val card = Ui.card(this).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        val broom = Ui.text(this, "🧹", 40, R.color.text).apply { gravity = Gravity.CENTER }
+        card.addView(broom)
+        // Le balai oscille de -18° à +18°, sans fin, tant que la carte est affichée
+        sweep = ObjectAnimator.ofFloat(broom, "rotation", -18f, 18f).apply {
+            duration = 450
+            repeatMode = ValueAnimator.REVERSE
+            repeatCount = ValueAnimator.INFINITE
+            start()
+        }
+        progress = Ui.text(this, "Préparation…", 16, R.color.text, bold = true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, Ui.dp(context, 10), 0, Ui.dp(context, 10))
+        }
+        card.addView(progress)
+        scanBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000
+            isIndeterminate = true
+            progressTintList = ColorStateList.valueOf(Ui.color(context, R.color.accent))
+            indeterminateTintList = ColorStateList.valueOf(Ui.color(context, R.color.accent))
+        }
+        card.addView(scanBar, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+        detail = Ui.text(this, "", 13, R.color.muted).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+            setPadding(0, Ui.dp(context, 8), 0, 0)
+        }
+        card.addView(detail, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+        return card
     }
 
     private fun gap(topDp: Int) = LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = Ui.dp(this@MainActivity, topDp) }
@@ -289,53 +359,12 @@ class MainActivity : AppCompatActivity() {
                 "À savoir : Android interdit à toute appli de vider le cache des autres applis. " +
                 "L'écran Applications vous amène directement au bon réglage.")
             .setPositiveButton("Fermer", null)
-            .setNeutralButton("Mise à jour ?") { _, _ -> checkUpdate() }
+            .setNeutralButton("Mettre à jour") { _, _ -> Updates.checkNow(this) }
             .setNegativeButton("Oublier le tri express") { _, _ ->
                 Kept.clear(this)
                 Ui.toast(this, "Les photos déjà gardées seront reproposées")
             }
             .show()
-    }
-
-    /** Compare la version installée avec la dernière publiée sur GitHub (page « Releases » du dépôt). */
-    private fun checkUpdate() {
-        Bg.run({
-            try {
-                val c = URL("https://api.github.com/repos/$REPO/releases/latest").openConnection() as HttpURLConnection
-                c.setRequestProperty("Accept", "application/vnd.github+json")
-                c.connectTimeout = 8000
-                c.readTimeout = 8000
-                val json = c.inputStream.bufferedReader().use { it.readText() }
-                org.json.JSONObject(json).getString("tag_name").removePrefix("v")
-            } catch (t: Throwable) { "" }
-        }) { latest ->
-            when {
-                latest.isEmpty() -> Ui.toast(this, "Impossible de vérifier (pas de connexion ?)")
-                newer(latest, BuildConfig.VERSION_NAME) -> AlertDialog.Builder(this)
-                    .setTitle("Version $latest disponible")
-                    .setPositiveButton("Télécharger") { _, _ ->
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/$REPO/releases/latest")))
-                    }
-                    .setNegativeButton("Plus tard", null)
-                    .show()
-                else -> Ui.toast(this, "Vous avez la dernière version")
-            }
-        }
-    }
-
-    /** "1.10.0" est plus récent que "1.9.5" : on compare nombre par nombre, pas en texte. */
-    private fun newer(a: String, b: String): Boolean {
-        val x = a.split('.').map { it.toIntOrNull() ?: 0 }
-        val y = b.split('.').map { it.toIntOrNull() ?: 0 }
-        for (i in 0 until maxOf(x.size, y.size)) {
-            val d = x.getOrElse(i) { 0 } - y.getOrElse(i) { 0 }
-            if (d != 0) return d > 0
-        }
-        return false
-    }
-
-    companion object {
-        const val REPO = "svaug12345/Nettoyage-t-l-phone"
     }
 }
 

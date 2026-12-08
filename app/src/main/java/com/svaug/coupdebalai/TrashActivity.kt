@@ -89,7 +89,9 @@ class TrashActivity : AppCompatActivity() {
             .setTitle("Libérer ${Ui.size(this, total)} ?")
             .setMessage("${what.size} élément(s) seront supprimés définitivement.")
             .setPositiveButton("Supprimer") { _, _ ->
+                val waiting = Ui.wait(this, "Libération de la place…")
                 Bg.run({ Trash.purge(what) }) { freed ->
+                    Ui.close(waiting)
                     Ui.toast(this, "${Ui.size(this, freed)} libérés 🎉")
                     selected.clear()
                     load()
@@ -101,7 +103,9 @@ class TrashActivity : AppCompatActivity() {
 
     private fun restore() {
         val what = chosen()
+        val waiting = Ui.wait(this, "Remise en place…")
         Bg.run({ Trash.restore(this, what) }) { n ->
+            Ui.close(waiting)
             Ui.toast(this, "$n élément(s) remis à leur place")
             selected.clear()
             load()

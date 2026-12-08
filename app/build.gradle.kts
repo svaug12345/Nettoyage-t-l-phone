@@ -14,8 +14,8 @@ android {
         minSdk = 30
         targetSdk = 36
         // ⚠️ À augmenter à CHAQUE mise à jour (versionCode +1, versionName au choix)
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
     }
 
     // Clé de signature fixe : indispensable pour installer une mise à jour

@@ -55,7 +55,7 @@ class FilesActivity : AppCompatActivity() {
             startActivity(Intent(this, SwipeActivity::class.java).putExtra("cat", cat.id))
         })
 
-        s.add(Ui.text(this, cat.hint + "\nToucher = cocher · appui long = ouvrir", 13, R.color.muted).apply {
+        s.add(Ui.text(this, cat.hint + "\nToucher = cocher · appui long = détails et dossier", 13, R.color.muted).apply {
             setPadding(Ui.dp(context, 20), 0, Ui.dp(context, 20), Ui.dp(context, 10))
         })
 
@@ -166,6 +166,8 @@ class FilesActivity : AppCompatActivity() {
             val checked = e.path in selected
             if (holder is CellHolder) {
                 holder.emoji.text = e.kind.emoji
+                // Pas de vignette possible (musique, document…) : on écrit le nom, sinon toutes les cases se ressemblent
+                holder.name.text = if (e.kind == Kind.IMAGE || e.kind == Kind.VIDEO) "" else e.name
                 Thumbs.load(e.path, e.kind, holder.thumb)
                 holder.size.text = (if (e.kind == Kind.VIDEO) "▶ " else "") + Ui.size(this@FilesActivity, e.size)
                 holder.setChecked(checked)
@@ -184,7 +186,7 @@ class FilesActivity : AppCompatActivity() {
                 if (p != RecyclerView.NO_POSITION) notifyItemChanged(p)
                 updateBottom()
             }
-            holder.itemView.setOnLongClickListener { Ui.open(this@FilesActivity, e.path); true }
+            holder.itemView.setOnLongClickListener { Ui.fileSheet(this@FilesActivity, e.path, e.size, e.modified); true }
         }
     }
 
@@ -219,6 +221,7 @@ class CellHolder(c: Context) : RecyclerView.ViewHolder(SquareFrame(c)) {
     val thumb = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
     val emoji = Ui.text(c, "", 26, R.color.text).apply { gravity = Gravity.CENTER }
     val size = Ui.text(c, "", 11, R.color.text, bold = true)
+    val name = Ui.text(c, "", 10, R.color.muted).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }
     private val check = Ui.text(c, "✓", 13, R.color.onAccent, bold = true).apply { gravity = Gravity.CENTER }
     private val veil = View(c)   // voile teal posé sur la vignette quand elle est cochée
 
@@ -233,6 +236,8 @@ class CellHolder(c: Context) : RecyclerView.ViewHolder(SquareFrame(c)) {
         }
         inner.addView(emoji, FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH))
         inner.addView(thumb, FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH))
+        name.setPadding(d(6), d(6), d(34), 0)   // marge à droite pour ne pas passer sous la coche
+        inner.addView(name, FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.TOP))
         inner.addView(veil, FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH))
         // Bandeau sombre en bas pour que la taille reste lisible sur une photo claire
         size.setPadding(d(6), d(8), d(6), d(4))

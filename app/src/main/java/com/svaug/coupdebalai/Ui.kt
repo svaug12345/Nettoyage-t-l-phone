@@ -28,6 +28,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -155,6 +156,55 @@ object Ui {
             toast(c, "Aucune appli pour ouvrir ce fichier")
         }
     }
+
+    /**
+     * Fenêtre d'attente avec une roue qui tourne. À fermer avec dismiss() quand le travail est fini.
+     * Elle bloque l'écran exprès : on ne veut pas qu'on relance une action pendant qu'une autre tourne.
+     */
+    fun wait(a: AppCompatActivity, message: String): AlertDialog {
+        val box = LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(a, 24), dp(a, 24), dp(a, 24), dp(a, 24))
+        }
+        box.addView(android.widget.ProgressBar(a).apply {
+            indeterminateTintList = ColorStateList.valueOf(color(a, R.color.accent))
+        }, LinearLayout.LayoutParams(dp(a, 36), dp(a, 36)))
+        box.addView(text(a, message, 16, R.color.text).apply { setPadding(dp(a, 18), 0, 0, 0) })
+        return AlertDialog.Builder(a).setView(box).setCancelable(false).show()
+    }
+
+    /** Ferme une fenêtre sans planter si l'écran a été quitté entre-temps. */
+    fun close(d: android.app.Dialog) = try { d.dismiss() } catch (t: Throwable) { }
+
+    /**
+     * La « fiche » d'un fichier (appui long) : où il est, son poids, son âge,
+     * et deux actions : l'ouvrir, ou aller voir le dossier qui le contient.
+     */
+    fun fileSheet(a: AppCompatActivity, path: String, size: Long, modified: Long) {
+        val dlg = BottomSheetDialog(a)
+        val d = { v: Int -> dp(a, v) }
+        val box = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(d(24), d(20), d(24), d(24))
+        }
+        val folder = File(path).parent ?: ""
+        box.addView(text(a, path.substringAfterLast('/'), 18, R.color.text, bold = true))
+        box.addView(text(a, "📂 " + relative(folder), 14, R.color.muted).apply { setPadding(0, d(6), 0, 0) })
+        box.addView(text(a, "${size(a, size)} · modifié ${ago(modified)}", 14, R.color.muted).apply { setPadding(0, d(2), 0, d(16)) })
+        box.addView(button(a, "Ouvrir le fichier") { dlg.dismiss(); open(a, path) }, LinearLayout.LayoutParams(MATCH, WRAP))
+        box.addView(button(a, "Voir dans son dossier", filled = false) {
+            dlg.dismiss()
+            // "path" = le dossier à afficher, "focus" = le fichier à mettre en évidence dedans
+            a.startActivity(Intent(a, ExplorerActivity::class.java).putExtra("path", folder).putExtra("focus", path))
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = d(8) })
+        dlg.setContentView(box)
+        dlg.show()
+    }
+
+    /** Chemin sans le préfixe /storage/emulated/0 : « DCIM/Camera » plutôt que le chemin technique complet. */
+    fun relative(path: String): String =
+        path.removePrefix(Scanner.root.absolutePath).trim('/').ifEmpty { "Stockage interne" }
 
     /** Petit texte-bouton de la barre du haut (« Trier », « Tout vider »…). */
     fun action(c: Context, label: String, onClick: () -> Unit) = text(c, label, 14, R.color.accent, bold = true).apply {
@@ -346,7 +396,9 @@ object Flow {
      */
     fun delete(a: AppCompatActivity, targets: List<Pair<String, Long>>, onChanged: () -> Unit, onClosed: () -> Unit = {}) {
         if (targets.isEmpty()) return
+        val waiting = Ui.wait(a, "Déplacement vers la corbeille…")
         Bg.run({ Trash.move(a, targets) }) { moved ->
+            Ui.close(waiting)
             Scanner.forget(moved.map { it.orig })
             onChanged()
             if (moved.size < targets.size) Ui.toast(a, "${targets.size - moved.size} élément(s) n'ont pas pu être déplacés")
@@ -367,13 +419,18 @@ object Flow {
             14, R.color.muted).apply { setPadding(0, d(6), 0, d(18)) })
         box.addView(Ui.button(a, "Libérer ${Ui.size(a, total)} maintenant") {
             dlg.dismiss()
-            Bg.run({ Trash.purge(moved) }) { freed -> Ui.toast(a, "${Ui.size(a, freed)} libérés 🎉") }
+            val waiting = Ui.wait(a, "Libération de la place…")
+            Bg.run({ Trash.purge(moved) }) { freed ->
+                Ui.close(waiting)
+                Ui.toast(a, "${Ui.size(a, freed)} libérés 🎉")
+            }
         }, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
         val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, d(8), 0, 0) }
         row.addView(Ui.button(a, "Annuler", filled = false, colorRes = R.color.muted) {
             dlg.dismiss()
             // Annuler = tout remettre en place, puis refaire l'analyse pour retrouver des données justes
-            Bg.run({ Trash.restore(a, moved); Scanner.scan() }) { onChanged() }
+            val waiting = Ui.wait(a, "Remise en place…")
+            Bg.run({ Trash.restore(a, moved); Scanner.scan() }) { Ui.close(waiting); onChanged() }
         }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = d(8) })
         row.addView(Ui.button(a, "Plus tard", filled = false) { dlg.dismiss() }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         box.addView(row)

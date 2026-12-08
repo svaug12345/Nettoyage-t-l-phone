@@ -25,6 +25,9 @@ class ExplorerActivity : AppCompatActivity() {
     }
 
     private var node: DirNode? = null
+    private var startPath: String? = null   // dossier demandé par « Voir dans son dossier » (sinon null)
+    private var focus: String? = null       // fichier à mettre en évidence dans ce dossier
+    private lateinit var list: RecyclerView
     private var rows: List<Row> = emptyList()
     private val selected = HashSet<String>()
     private lateinit var scaffold: Scaffold
@@ -36,17 +39,20 @@ class ExplorerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         scaffold = Scaffold(this, "Explorer")
-        node = Scanner.tree
+        startPath = intent.getStringExtra("path")
+        focus = intent.getStringExtra("focus")
+        node = startPath?.let { Scanner.findNode(it) } ?: Scanner.tree
         if (node == null) { Ui.toast(this, "Lancez d'abord l'analyse depuis l'accueil"); finish(); return }
 
         crumbs = Ui.text(this, "", 13, R.color.muted).apply {
             setPadding(Ui.dp(context, 20), 0, Ui.dp(context, 20), Ui.dp(context, 8))
         }
         scaffold.add(crumbs)
-        scaffold.add(RecyclerView(this).apply {
+        list = RecyclerView(this).apply {
             layoutManager = LinearLayoutManager(context)
             adapter = this@ExplorerActivity.adapter
-        }, 1f)
+        }
+        scaffold.add(list, 1f)
 
         // La barre du bas n'apparaît que quand quelque chose est coché (appui long)
         bottom = LinearLayout(this).apply {
@@ -66,12 +72,16 @@ class ExplorerActivity : AppCompatActivity() {
                 val parent = node?.parent
                 when {
                     selected.isNotEmpty() -> { selected.clear(); load() }
-                    parent != null -> { node = parent; load() }
+                    // Arrivé ici depuis une liste : retour ramène à cette liste, sans remonter tous les dossiers
+                    parent != null && node?.path != startPath -> { node = parent; load() }
                     else -> finish()
                 }
             }
         })
         load()
+        // On fait défiler jusqu'au fichier demandé pour qu'il soit visible tout de suite
+        val i = rows.indexOfFirst { it.path == focus }
+        if (i >= 0) list.scrollToPosition(i)
     }
 
     private fun load() {
@@ -128,6 +138,8 @@ class ExplorerActivity : AppCompatActivity() {
                 h.title.text = f.name
                 h.sub.text = Ui.ago(f.modified)
             }
+            // Le fichier d'où l'on vient est écrit en teal pour le repérer d'un coup d'œil
+            h.title.setTextColor(Ui.color(this@ExplorerActivity, if (r.path == focus) R.color.accent else R.color.text))
             h.right.text = Ui.size(this@ExplorerActivity, r.size)
             h.bar.visibility = View.VISIBLE
             h.bar.fraction = if (parentSize > 0) r.size.toFloat() / parentSize else 0f

@@ -61,14 +61,32 @@ class AppsActivity : AppCompatActivity() {
             // Sans cette autorisation la liste s'affiche quand même, mais sans tailles ni dates
             val card = Ui.card(this)
             card.addView(Ui.text(this, "Voir la taille de chaque appli", 16, R.color.text, bold = true))
-            card.addView(Ui.text(this, "Autorisez « l'accès aux données d'utilisation » pour connaître le poids des applis et celles que vous n'ouvrez plus.",
+            card.addView(Ui.text(this,
+                "Il faut autoriser « l'accès aux données d'utilisation ».\n\n" +
+                    "Android répond « L'accès a été refusé à cette appli » ? C'est une protection contre les applis " +
+                    "installées hors Play Store. Pour la lever :\n" +
+                    "1. touchez « Fiche de l'appli » ci-dessous ;\n" +
+                    "2. menu ⋮ en haut à droite → « Autoriser les paramètres restreints » ;\n" +
+                    "3. revenez ici et touchez « Autoriser ».",
                 13, R.color.muted).apply { setPadding(0, Ui.dp(context, 6), 0, Ui.dp(context, 12)) })
             card.addView(Ui.button(this, "Autoriser") {
                 try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (t: Throwable) { Ui.toast(this, "Réglage introuvable") }
             }, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+            card.addView(Ui.button(this, "Fiche de l'appli", filled = false) {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            }, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = Ui.dp(this@AppsActivity, 8) })
             head.addView(card)
         }
-        Bg.run({ loadApps() }) { apps = it; sortAndShow() }
+        // Lire la taille de chaque appli prend une ou deux secondes : on le montre au lieu d'afficher une liste vide
+        val loading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, Ui.dp(context, 16), 0, Ui.dp(context, 8))
+            addView(android.widget.ProgressBar(context), LinearLayout.LayoutParams(Ui.dp(context, 24), Ui.dp(context, 24)))
+            addView(Ui.text(context, "   Lecture des applications…", 14, R.color.muted))
+        }
+        if (apps.isEmpty()) head.addView(loading)
+        Bg.run({ loadApps() }) { apps = it; head.removeView(loading); sortAndShow() }
     }
 
     private fun hasUsageAccess(): Boolean {

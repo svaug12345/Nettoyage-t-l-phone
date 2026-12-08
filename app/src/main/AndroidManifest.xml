@@ -11,6 +11,8 @@
         tools:ignore="ProtectedPermissions" />
     <!-- Permet d'ouvrir la fenêtre « Désinstaller cette appli ? » d'Android -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- Permet de lancer l'installation de la mise à jour téléchargée (Android demande confirmation) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Uniquement pour vérifier s'il existe une nouvelle version sur GitHub -->
     <uses-permission android:name="android.permission.INTERNET" />
 
@@ -41,6 +43,7 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".DupsActivity" android:exported="false" />
         <activity android:name=".FilesActivity" android:exported="false" />
         <activity android:name=".SwipeActivity" android:exported="false" />
         <activity android:name=".ExplorerActivity" android:exported="false" />

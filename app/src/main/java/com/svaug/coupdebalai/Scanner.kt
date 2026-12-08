@@ -29,6 +29,10 @@ object Scanner {
     @Volatile var stale = true
     @Volatile var counted = 0
     @Volatile var phase = ""
+    /** Dossier de premier niveau en cours d'analyse (affiché pour montrer que ça avance). */
+    @Volatile var current = ""
+    /** Avancement de 0 à 1 quand on peut le mesurer (étape doublons), sinon -1 = durée inconnue. */
+    @Volatile var fraction = -1f
 
     fun hasAccess(): Boolean = Environment.isExternalStorageManager()
 
@@ -37,12 +41,13 @@ object Scanner {
         if (scanning) return
         scanning = true
         counted = 0
-        phase = "Analyse des fichiers"
+        fraction = -1f
+        phase = "Étape 1 sur 2 · Analyse des fichiers"
         try {
             val list = ArrayList<FileEntry>(50_000)
             val r = DirNode(root.absolutePath, "Stockage interne", null)
             walk(root, r, list, 0)
-            phase = "Recherche des doublons"
+            phase = "Étape 2 sur 2 · Recherche des doublons"
             val d = findDups(list)
             // On ne remplace les anciennes données qu'à la fin, d'un coup : l'écran ne voit jamais un état à moitié fait
             tree = r
@@ -51,6 +56,7 @@ object Scanner {
             summarize()
             stale = false
         } finally {
+            fraction = -1f
             scanning = false
         }
     }
@@ -60,6 +66,7 @@ object Scanner {
         val children = dir.listFiles() ?: return   // null = dossier interdit (ex. Android/data) : on passe
         val trash = Trash.base.absolutePath
         for (f in children) {
+            if (depth == 0) current = f.name
             if (f.isDirectory) {
                 if (f.absolutePath == trash || depth > 40) continue   // on n'analyse pas notre propre corbeille
                 val n = DirNode(f.absolutePath, f.name, node)
@@ -85,15 +92,42 @@ object Scanner {
      */
     private fun findDups(list: List<FileEntry>): List<List<FileEntry>> {
         val result = ArrayList<List<FileEntry>>()
-        list.filter { it.size >= 50_000 }           // en dessous de 50 Ko, le gain ne vaut pas le temps de calcul
+        val candidates = list.filter { it.size >= 50_000 }   // en dessous de 50 Ko, le gain ne vaut pas le temps de calcul
             .groupBy { it.size }
             .values.filter { it.size > 1 }
-            .forEach { sameSize ->
-                sameSize.groupBy { signature(it) }
-                    .forEach { (sig, group) -> if (sig != null && group.size > 1) result.add(group.sortedBy { it.modified }) }
+        // On sait d'avance combien de fichiers il faut lire : on peut donc afficher un vrai pourcentage
+        val total = candidates.sumOf { it.size }.coerceAtLeast(1)
+        var done = 0
+        for (sameSize in candidates) {
+            val bySignature = HashMap<String, ArrayList<FileEntry>>()
+            for (e in sameSize) {
+                val sig = signature(e)
+                done++
+                fraction = done.toFloat() / total
+                if (sig != null) bySignature.getOrPut(sig) { ArrayList() }.add(e)
             }
+            // Dans chaque groupe, la première copie est celle qu'on recommande de garder
+            bySignature.values.filter { it.size > 1 }.forEach { g ->
+                result.add(g.sortedWith(compareBy<FileEntry>({ keepPenalty(it) }, { it.modified })))
+            }
+        }
         // Les groupes qui feraient gagner le plus de place en premier
         return result.sortedByDescending { it[0].size * (it.size - 1) }
+    }
+
+    /**
+     * « Pénalité » d'une copie : plus elle est élevée, moins la copie mérite d'être celle qu'on garde.
+     * On préfère garder l'original bien rangé plutôt que la copie reçue par messagerie,
+     * celle qui traîne dans Téléchargements ou celle qui s'appelle « photo (1).jpg ».
+     */
+    private val copyName = Regex("""\(\d+\)\.|copie|copy""")
+    private fun keepPenalty(e: FileEntry): Int {
+        val low = e.path.lowercase()
+        var p = 0
+        if (low.contains("/download/")) p += 2
+        if (low.contains("whatsapp") || low.contains("telegram") || low.contains("/android/")) p += 2
+        if (copyName.containsMatchIn(low.substringAfterLast('/'))) p += 1
+        return p
     }
 
     /**

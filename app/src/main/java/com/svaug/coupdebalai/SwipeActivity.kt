@@ -66,6 +66,7 @@ class SwipeActivity : AppCompatActivity() {
         s.add(holder, 1f)
 
         info = Ui.text(this, "", 13, R.color.muted).apply { gravity = Gravity.CENTER; setPadding(d(16), d(10), d(16), d(4)) }
+        Ui.clickable(info) { items.getOrNull(pos)?.let { Ui.fileSheet(this, it.path, it.size, it.modified) } }
         s.add(info)
 
         // Trois gros boutons ronds, dans le même ordre que le geste : supprimer à gauche, garder à droite
@@ -154,7 +155,7 @@ class SwipeActivity : AppCompatActivity() {
         items.getOrNull(pos + 1)?.let { Thumbs.warm(it.path, it.kind, BIG) }
         val freed = toDelete.sumOf { it.size }
         counter.text = "${pos + 1} sur ${items.size}" + if (freed > 0) "  ·  ${Ui.size(this, freed)} à libérer" else ""
-        info.text = (if (e.kind == Kind.VIDEO) "▶ Vidéo · " else "") + "${Ui.size(this, e.size)} · ${Ui.ago(e.modified)} · ${e.dir.name}"
+        info.text = "ⓘ " + (if (e.kind == Kind.VIDEO) "▶ Vidéo · " else "") + "${Ui.size(this, e.size)} · ${Ui.ago(e.modified)} · ${e.dir.name}"
     }
 
     private fun resetCard(animated: Boolean) {
